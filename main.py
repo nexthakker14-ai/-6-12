@@ -14,7 +14,16 @@ SYMBOLS = list(dict.fromkeys((s.strip().upper().replace("USDT", "") + "_USDT") f
 POLL = max(1, int(os.getenv("POLL_SECONDS", "3")))
 TEST = os.getenv("TEST_MODE", "false").lower() in ("1", "true", "yes", "on")
 API = os.getenv("MEXC_KLINE_URL", "https://contract.mexc.com/api/v1/contract/kline")
-TIMEFRAMES = {300: "5 хвилин", 600: "10 хвилин"}
+# За замовчуванням працює лише 10m. За потреби таймфрейм можна
+# змінити в Railway Variables: TIMEFRAMES=10m або TIMEFRAMES=5m,10m.
+_TIMEFRAME_NAMES = {"5m": (300, "5 хвилин"), "10m": (600, "10 хвилин")}
+_enabled_tf = [x.strip().lower() for x in os.getenv("TIMEFRAMES", "10m").split(",") if x.strip()]
+_invalid_tf = [x for x in _enabled_tf if x not in _TIMEFRAME_NAMES]
+if _invalid_tf:
+    raise ValueError("Невідомий TIMEFRAMES: " + ", ".join(_invalid_tf) + ". Дозволено: 5m, 10m")
+TIMEFRAMES = { _TIMEFRAME_NAMES[x][0]: _TIMEFRAME_NAMES[x][1] for x in dict.fromkeys(_enabled_tf) }
+if not TIMEFRAMES:
+    raise ValueError("TIMEFRAMES порожній. Вкажи 10m або 5m,10m")
 CHECK_N = 6
 STATE_DIR = Path(os.getenv("STATE_DIR", ".")); STATE_DIR.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
@@ -499,14 +508,14 @@ def main():
     }
 
     log.info(
-        "MEXC multi-timeframe bot started: %s | 5m + 10m | poll=%ss",
-        SYMBOLS, POLL
+        "MEXC bot started: %s | timeframes=%s | poll=%ss",
+        SYMBOLS, ", ".join(TIMEFRAMES.values()), POLL
     )
 
     if not TEST:
         send(
             "🤖 БОТ ЗАПУЩЕНО\n"
-            "MEXC Futures | 5 хв + 10 хв\n"
+            "MEXC Futures | " + " + ".join(TIMEFRAMES.values()) + "\n"
             "P2–P5 + FIVE + EIGHT | PRE / SIGNAL / WIN-LOSS"
         )
 
@@ -528,7 +537,7 @@ if __name__ == "__main__":
     if TEST:
         print("TEST MODE: UTF-8 source OK")
         print("Symbols:", ", ".join(SYMBOLS))
-        print("Timeframes: 5 minutes and 10 minutes")
+        print("Timeframes:", ", ".join(TIMEFRAMES.values()))
         print("Rules:", ", ".join(RULES), "and EIGHT (8 consecutive same-colour candles)")
         print("PRE: 2 minutes before candle #5 close for FIVE; up to 120 seconds before candle #7 close for P2-P5; before #8 close for EIGHT")
         print("Signal: FIVE after #5 closes; P2-P5 after #7 closes; EIGHT after #8 closes with 8 consecutive same-colour candles")
